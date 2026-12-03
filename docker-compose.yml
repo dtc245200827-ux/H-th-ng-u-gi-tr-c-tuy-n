@@ -1,0 +1,13 @@
+version: '3.8'
+
+services:
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: auction-rabbitmq
+    ports:
+      - "5672:5672"     # Cổng giao thức AMQP cho các microservices
+      - "15672:15672"   # Giao diện quản lý Web (User/Pass mặc định: guest / guest)
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+    restart: unless-stopped

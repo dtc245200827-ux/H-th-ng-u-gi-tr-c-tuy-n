@@ -1,0 +1,1013 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hệ Thống Đấu Giá Trực Tuyến - Online Auction System</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <!-- SignalR Client -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.7/signalr.min.js"></script>
+    <style>
+        @keyframes pulse-green {
+            0% { background-color: rgba(34, 197, 94, 0.35); }
+            100% { background-color: transparent; }
+        }
+        .flash-bid {
+            animation: pulse-green 1.5s ease-out;
+        }
+        .pipeline-glow-step1 {
+            ring: 3px;
+            box-shadow: 0 0 20px rgba(99, 102, 241, 0.8);
+            border-color: #818cf8 !important;
+            background-color: rgba(49, 46, 129, 0.8) !important;
+            transform: translateY(-2px);
+        }
+        .pipeline-glow-step2 {
+            box-shadow: 0 0 20px rgba(6, 182, 212, 0.8);
+            border-color: #22d3ee !important;
+            background-color: rgba(22, 78, 99, 0.8) !important;
+            transform: translateY(-2px);
+        }
+        .pipeline-glow-success {
+            box-shadow: 0 0 22px rgba(34, 197, 94, 0.85);
+            border-color: #4ade80 !important;
+            background-color: rgba(20, 83, 45, 0.85) !important;
+            transform: translateY(-2px);
+        }
+        .pipeline-glow-fail {
+            box-shadow: 0 0 22px rgba(239, 68, 68, 0.9);
+            border-color: #f87171 !important;
+            background-color: rgba(127, 29, 29, 0.85) !important;
+            transform: translateY(-2px);
+        }
+        .pipeline-glow-step4 {
+            box-shadow: 0 0 22px rgba(249, 115, 22, 0.85);
+            border-color: #fb923c !important;
+            background-color: rgba(124, 45, 18, 0.85) !important;
+            transform: translateY(-2px);
+        }
+    </style>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col font-sans">
+    <!-- Header Navigation Bar -->
+    <header class="bg-slate-800/90 backdrop-blur border-b border-slate-700 sticky top-0 z-50 shadow-lg">
+        <div class="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between">
+            <div class="flex items-center space-x-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-amber-500 to-red-500 flex items-center justify-center text-white font-bold text-xl shadow-lg">
+                    <i class="fa-solid fa-gavel"></i>
+                </div>
+                <div>
+                    <h1 class="text-xl font-bold bg-gradient-to-r from-amber-400 via-orange-300 to-amber-200 bg-clip-text text-transparent">
+                        Hệ Thống Đấu Giá Trực Tuyến
+                    </h1>
+                    <p class="text-xs text-slate-400">Đề tài 10 - C# .NET • gRPC • RabbitMQ • SignalR</p>
+                </div>
+            </div>
+
+            <!-- SignalR Status & API Docs -->
+            <div class="flex items-center space-x-3 text-xs">
+                <span id="signalr-badge" class="px-3 py-1 rounded-full bg-slate-800 text-slate-400 border border-slate-700 flex items-center gap-1.5 transition">
+                    <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span> SignalR: Đang kết nối...
+                </span>
+                <a href="/scalar/v1" target="_blank" class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-medium transition flex items-center gap-1.5 shadow">
+                    <i class="fa-solid fa-book-open"></i> API Docs (Scalar)
+                </a>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto px-4 py-6 space-y-6 flex-1 w-full">
+        <!-- System Architecture Overview Banner (Luồng xử lý với hiệu ứng trực quan) -->
+        <section class="bg-slate-800/80 rounded-2xl p-5 border border-slate-700/80 shadow-md">
+            <div class="flex items-center justify-between mb-3">
+                <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-2">
+                    <i class="fa-solid fa-diagram-project text-amber-400"></i> LUỒNG XỬ LÝ HỆ THỐNG ĐẤU GIÁ (Architecture Pipeline)
+                </h2>
+                <span class="text-xs text-emerald-400 font-mono font-medium flex items-center gap-1">
+                    <i class="fa-solid fa-circle text-[8px]"></i> Microservices Live
+                </span>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-3 text-center text-xs">
+                <!-- Step 1 -->
+                <div id="flow-step-1" class="p-3 bg-slate-900/70 rounded-xl border border-slate-700 transition duration-300">
+                    <div class="text-indigo-400 font-bold mb-1 flex items-center justify-center gap-1.5">
+                        <i class="fa-solid fa-desktop"></i> 1. Bidder Clients
+                    </div>
+                    <div class="text-slate-400 text-[11px]">Gửi request đặt giá mới qua REST API và nhận realtime qua SignalR</div>
+                </div>
+
+                <!-- Step 2 -->
+                <div id="flow-step-2" class="p-3 bg-slate-900/70 rounded-xl border border-slate-700 transition duration-300">
+                    <div class="text-cyan-400 font-bold mb-1 flex items-center justify-center gap-1.5">
+                        <i class="fa-solid fa-server"></i> 2. Auction API (REST)
+                    </div>
+                    <div class="text-slate-400 text-[11px]">Tiếp nhận yêu cầu, gọi gRPC kiểm tra giá, phát sự kiện qua RabbitMQ</div>
+                </div>
+
+                <!-- Step 3 -->
+                <div id="flow-step-3" class="p-3 bg-slate-900/70 rounded-xl border border-slate-700 transition duration-300">
+                    <div id="step-3-title" class="text-amber-400 font-bold mb-1 flex items-center justify-center gap-1.5">
+                        <i class="fa-solid fa-bolt"></i> 3. gRPC Validation
+                    </div>
+                    <div id="step-3-desc" class="text-slate-400 text-[11px]">Kiểm tra độc lập: trạng thái, thời gian, bước giá, người trả</div>
+                </div>
+
+                <!-- Step 4 -->
+                <div id="flow-step-4" class="p-3 bg-slate-900/70 rounded-xl border border-slate-700 transition duration-300">
+                    <div class="text-orange-400 font-bold mb-1 flex items-center justify-center gap-1.5">
+                        <i class="fa-solid fa-share-nodes"></i> 4. RabbitMQ & Worker
+                    </div>
+                    <div class="text-slate-400 text-[11px]">Fanout Exchange phát BidAccepted tới Auction Hub & Audit Worker</div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Main Layout Grid -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <!-- Left Column: Auction List (7 cols) -->
+            <div class="lg:col-span-7 space-y-6">
+                <!-- Header & Controls -->
+                <div class="flex items-center justify-between bg-slate-800 p-4 rounded-2xl border border-slate-700">
+                    <div>
+                        <h2 class="text-lg font-bold text-white flex items-center gap-2">
+                            <i class="fa-solid fa-list-check text-amber-400"></i> Danh Sách Phiên Đấu Giá
+                        </h2>
+                        <p class="text-xs text-slate-400">Cập nhật realtime danh sách các phiên đấu giá đang mở và đã kết thúc</p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button onclick="loadAuctions()" class="p-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-slate-300 text-xs transition" title="Làm mới">
+                            <i class="fa-solid fa-rotate-right"></i>
+                        </button>
+                        <button onclick="openCreateModal()" class="px-4 py-2 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white font-semibold rounded-xl text-xs shadow-md transition flex items-center gap-1.5">
+                            <i class="fa-solid fa-plus"></i> Tạo Phiên Mới
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Auctions Cards Container -->
+                <div id="auctions-container" class="space-y-4">
+                    <div class="text-center py-12 text-slate-400">
+                        <i class="fa-solid fa-circle-notch fa-spin text-3xl mb-2 text-amber-400"></i>
+                        <p class="text-sm">Đang tải danh sách phiên đấu giá...</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Column: Live Room & Audit Worker Logs (5 cols) -->
+            <div class="lg:col-span-5 space-y-6">
+                <!-- 1. Phòng Đấu Giá Trực Tiếp -->
+                <div id="bidding-panel" class="bg-slate-800 rounded-2xl border border-slate-700 p-5 shadow-lg">
+                    <div class="border-b border-slate-700 pb-3 mb-4 flex items-center justify-between">
+                        <h3 class="font-bold text-base text-white flex items-center gap-2">
+                            <i class="fa-solid fa-fire text-orange-400"></i> Phòng Đấu Giá Trực Tiếp
+                        </h3>
+                        <span id="active-room-badge" class="px-2 py-0.5 rounded text-xs bg-slate-700 text-slate-300">
+                            Chưa chọn phiên
+                        </span>
+                    </div>
+
+                    <div id="room-content" class="text-center py-8 text-slate-400">
+                        <i class="fa-solid fa-hand-pointer text-3xl mb-2 text-slate-500"></i>
+                        <p class="text-sm">Vui lòng chọn một phiên đấu giá bên trái để vào phòng.</p>
+                    </div>
+                </div>
+
+                <!-- 2. Lịch Sử Kiểm Toán (Audit Worker Log) -->
+                <div class="bg-slate-800 rounded-2xl border border-slate-700 p-5 shadow-lg">
+                    <div class="border-b border-slate-700 pb-3 mb-3 flex items-center justify-between">
+                        <div>
+                            <h3 class="font-bold text-sm text-slate-200 flex items-center gap-2">
+                                <i class="fa-solid fa-clipboard-check text-emerald-400"></i> Lịch Sử Kiểm Toán (Audit Worker Log)
+                            </h3>
+                            <p class="text-[11px] text-slate-400">Dữ liệu được Audit Worker lưu tự động từ RabbitMQ</p>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <select id="audit-filter-select" onchange="handleAuditFilterChange()" class="bg-slate-900 border border-slate-700 text-slate-300 text-[11px] rounded-lg px-2 py-1 focus:outline-none">
+                                <option value="all">Tất cả phiên</option>
+                                <option value="current">Phiên đang chọn</option>
+                            </select>
+                            <button onclick="refreshAuditLogs()" class="p-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-300 text-xs transition" title="Làm mới">
+                                <i class="fa-solid fa-rotate-right"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Audit list -->
+                    <div id="audit-logs-container" class="space-y-2 max-h-72 overflow-y-auto text-xs pr-1">
+                        <div class="text-slate-500 text-center py-4">Đang tải lịch sử kiểm toán...</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Create Auction Modal -->
+    <div id="create-modal" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-slate-800 border border-slate-700 rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-700 pb-3">
+                <h3 class="text-lg font-bold text-white flex items-center gap-2">
+                    <i class="fa-solid fa-plus-circle text-amber-400"></i> Tạo Phiên Đấu Giá Mới
+                </h3>
+                <button onclick="closeCreateModal()" class="text-slate-400 hover:text-white text-lg">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <form id="create-auction-form" onsubmit="handleCreateAuction(event)" class="space-y-3 text-sm">
+                <div>
+                    <label class="block text-slate-300 font-medium mb-1">Tên sản phẩm *</label>
+                    <input type="text" id="create-item-name" required placeholder="Ví dụ: Đồng hồ Rolex Submariner Date"
+                        class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white text-xs focus:outline-none focus:border-amber-500">
+                </div>
+
+                <div>
+                    <label class="block text-slate-300 font-medium mb-1">Mô tả sản phẩm</label>
+                    <textarea id="create-desc" rows="2" placeholder="Tình trạng, xuất xứ, phụ kiện kèm theo..."
+                        class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white text-xs focus:outline-none focus:border-amber-500"></textarea>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-slate-300 font-medium mb-1">Giá khởi điểm (VNĐ) *</label>
+                        <input type="number" id="create-start-price" required min="1000" step="1000" value="10000000"
+                            class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white text-xs font-mono focus:outline-none focus:border-amber-500">
+                    </div>
+                    <div>
+                        <label class="block text-slate-300 font-medium mb-1">Bước giá tối thiểu (VNĐ) *</label>
+                        <input type="number" id="create-step-price" required min="1000" step="1000" value="500000"
+                            class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white text-xs font-mono focus:outline-none focus:border-amber-500">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-slate-300 font-medium mb-1">Thời lượng phiên đấu giá</label>
+                    <select id="create-duration" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white text-xs focus:outline-none focus:border-amber-500">
+                        <option value="2">2 phút (Phù hợp để test nhanh kết thúc tự động)</option>
+                        <option value="5" selected>5 phút</option>
+                        <option value="15">15 phút</option>
+                        <option value="60">1 giờ</option>
+                    </select>
+                </div>
+
+                <div class="flex items-center justify-end space-x-3 pt-3 border-t border-slate-700">
+                    <button type="button" onclick="closeCreateModal()" class="px-4 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-slate-300 font-medium text-xs">Hủy</button>
+                    <button type="submit" class="px-5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white font-semibold text-xs shadow">Tạo Phiên</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Application Script -->
+    <script>
+        let currentAuctionId = null;
+        let auctions = [];
+        let hubConnection = null;
+        let countdownTimers = {};
+
+        const API_BASE = window.location.origin;
+        const HUB_URL = "http://localhost:5002/hubs/auction";
+
+        // Format Tiền tệ VNĐ
+        function formatMoney(num) {
+            if (num === null || num === undefined) return '0 đ';
+            return new Intl.NumberFormat('vi-VN').format(num) + ' đ';
+        }
+
+        // Format Ngày giờ: HH:mm:ss dd/MM/yyyy
+        function formatDateTime(dateStr) {
+            if (!dateStr) return '';
+            const d = new Date(dateStr);
+            if (isNaN(d.getTime())) return dateStr;
+
+            const pad = n => n.toString().padStart(2, '0');
+            const hours = pad(d.getHours());
+            const mins = pad(d.getMinutes());
+            const secs = pad(d.getSeconds());
+            const day = pad(d.getDate());
+            const month = pad(d.getMonth() + 1);
+            const year = d.getFullYear();
+
+            return `${hours}:${mins}:${secs} ${day}/${month}/${year}`;
+        }
+
+        // Khởi tạo kết nối SignalR
+        function initSignalR() {
+            hubConnection = new signalR.HubConnectionBuilder()
+                .withUrl(HUB_URL)
+                .withAutomaticReconnect()
+                .build();
+
+            hubConnection.on("ReceiveNewBid", (e) => {
+                console.log("[SignalR ReceiveNewBid]", e);
+                onBidAcceptedEvent(e);
+            });
+
+            hubConnection.on("ReceiveBidUpdate", (e) => {
+                console.log("[SignalR ReceiveBidUpdate]", e);
+                onBidAcceptedEvent(e);
+            });
+
+            hubConnection.on("ReceiveAuctionEnded", (e) => {
+                console.log("[SignalR ReceiveAuctionEnded]", e);
+                onAuctionEndedEvent(e);
+            });
+
+            hubConnection.start()
+                .then(() => {
+                    console.log("SignalR Connected successfully!");
+                    const badge = document.getElementById("signalr-badge");
+                    badge.className = "px-3 py-1 rounded-full bg-emerald-900/60 text-emerald-300 border border-emerald-700 flex items-center gap-1.5 transition";
+                    badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-400"></span> SignalR: Đã kết nối';
+
+                    if (currentAuctionId) {
+                        hubConnection.invoke("JoinAuction", currentAuctionId);
+                    }
+                })
+                .catch(err => {
+                    console.warn("SignalR Connection note:", err);
+                    const badge = document.getElementById("signalr-badge");
+                    badge.className = "px-3 py-1 rounded-full bg-slate-800 text-slate-400 border border-slate-700 flex items-center gap-1.5 transition";
+                    badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-amber-500"></span> SignalR: Standalone Mode';
+                });
+        }
+
+        // Tải danh sách phiên đấu giá
+        async function loadAuctions() {
+            try {
+                const res = await fetch(`${API_BASE}/auctions`);
+                auctions = await res.json();
+                renderAuctions();
+
+                // Nếu đang trong 1 phòng, làm mới thông tin phòng đó
+                if (currentAuctionId) {
+                    const current = auctions.find(a => a.id === currentAuctionId);
+                    if (current) {
+                        renderActiveRoom(current);
+                    }
+                } else if (auctions.length > 0) {
+                    // Mặc định chọn phiên active đầu tiên hoặc phiên đầu tiên
+                    const activeFirst = auctions.find(a => a.status === 'Active') || auctions[0];
+                    selectAuction(activeFirst.id);
+                }
+            } catch (err) {
+                console.error("Error loading auctions:", err);
+            }
+        }
+
+        // Hiển thị danh sách thẻ phiên đấu giá
+        function renderAuctions() {
+            const container = document.getElementById("auctions-container");
+            if (!auctions || auctions.length === 0) {
+                container.innerHTML = '<div class="text-center py-8 text-slate-400">Chưa có phiên đấu giá nào. Hãy bấm "Tạo Phiên Mới" để bắt đầu!</div>';
+                return;
+            }
+
+            container.innerHTML = auctions.map(a => {
+                const isActive = a.id === currentAuctionId;
+                const statusBadge = a.status === 'Active'
+                    ? '<span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-950/90 text-emerald-300 border border-emerald-700 flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping"></span> Đang diễn ra</span>'
+                    : a.status === 'Upcoming'
+                    ? '<span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-blue-950/90 text-blue-300 border border-blue-700">Sắp diễn ra</span>'
+                    : '<span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-rose-950/90 text-rose-300 border border-rose-700">Đã kết thúc</span>';
+
+                // Countdown badge cho phiên Active
+                const countdownHtml = a.status === 'Active'
+                    ? `<span id="countdown-badge-${a.id}" class="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-amber-950/80 text-amber-300 border border-amber-700 flex items-center gap-1">
+                         <i class="fa-regular fa-clock text-amber-400"></i> <span id="timer-${a.id}">--:--</span>
+                       </span>`
+                    : '';
+
+                return `
+                <div id="auc-card-${a.id}" class="bg-slate-800/90 rounded-2xl p-5 border ${isActive ? 'border-amber-500 ring-2 ring-amber-500/30' : 'border-slate-700'} hover:border-slate-500 transition shadow-md">
+                    <div class="flex items-start justify-between gap-4">
+                        <div class="space-y-1">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <h3 class="font-bold text-base text-white">${escapeHtml(a.itemName)}</h3>
+                                ${statusBadge}
+                                ${countdownHtml}
+                            </div>
+                            <p class="text-xs text-slate-400 line-clamp-1">${escapeHtml(a.description || 'Không có mô tả')}</p>
+                        </div>
+                        <button onclick="selectAuction('${a.id}')" class="px-3.5 py-1.5 rounded-xl ${isActive ? 'bg-amber-500 text-slate-900 font-bold' : 'bg-slate-700 hover:bg-slate-600 text-white'} text-xs transition whitespace-nowrap shadow">
+                            ${isActive ? '<i class="fa-solid fa-check"></i> Đang chọn' : '<i class="fa-solid fa-door-open"></i> Vào phòng'}
+                        </button>
+                    </div>
+
+                    <!-- Thời gian bắt đầu / kết thúc (HH:mm:ss dd/MM/yyyy) -->
+                    <div class="mt-3 py-1.5 px-3 bg-slate-900/60 rounded-xl border border-slate-700/60 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+                        <div>
+                            <span class="text-slate-500">Bắt đầu:</span>
+                            <span class="text-slate-300 font-mono">${formatDateTime(a.startTime)}</span>
+                        </div>
+                        <div>
+                            <span class="text-slate-500">Kết thúc:</span>
+                            <span class="text-amber-300/90 font-mono font-medium">${formatDateTime(a.endTime)}</span>
+                        </div>
+                    </div>
+
+                    <!-- Chỉ số giá & Người giữ giá -->
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-3 pt-3 border-t border-slate-700/80 text-xs">
+                        <div>
+                            <span class="text-slate-400 block text-[11px]">Giá hiện tại:</span>
+                            <span id="card-price-${a.id}" class="font-bold text-emerald-400 text-sm font-mono">${formatMoney(a.currentPrice)}</span>
+                        </div>
+                        <div>
+                            <span class="text-slate-400 block text-[11px]">Người giữ giá:</span>
+                            <span id="card-bidder-${a.id}" class="font-medium text-amber-300 truncate block">${escapeHtml(a.highestBidder || '(Chưa có)')}</span>
+                        </div>
+                        <div>
+                            <span class="text-slate-400 block text-[11px]">Bước giá tối thiểu:</span>
+                            <span class="font-medium text-slate-300 font-mono">${formatMoney(a.stepPrice)}</span>
+                        </div>
+                        <div>
+                            <span class="text-slate-400 block text-[11px]">Số lượt bids:</span>
+                            <span id="card-bids-${a.id}" class="font-medium text-slate-300">${a.totalBids || 0} lượt</span>
+                        </div>
+                    </div>
+                </div>
+                `;
+            }).join('');
+        }
+
+        // Cập nhật đồng hồ đếm ngược mỗi giây cho các phiên Active
+        function startCountdownTicker() {
+            setInterval(() => {
+                const now = new Date().getTime();
+
+                auctions.forEach(a => {
+                    if (a.status !== 'Active') return;
+
+                    const end = new Date(a.endTime).getTime();
+                    const diff = end - now;
+
+                    const timerEl = document.getElementById(`timer-${a.id}`);
+                    const roomCountdownEl = document.getElementById("room-countdown-timer");
+
+                    if (diff <= 0) {
+                        if (timerEl) timerEl.innerText = "00:00 (Hết giờ)";
+                        if (roomCountdownEl && currentAuctionId === a.id) roomCountdownEl.innerText = "00:00 (Hết giờ)";
+                        // Khi hết giờ, gọi làm mới danh sách
+                        if (!a._expiredTriggered) {
+                            a._expiredTriggered = true;
+                            setTimeout(() => {
+                                loadAuctions();
+                                refreshAuditLogs();
+                            }, 1200);
+                        }
+                    } else {
+                        const totalSecs = Math.floor(diff / 1000);
+                        const mins = Math.floor(totalSecs / 60);
+                        const secs = totalSecs % 60;
+                        const formatted = `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+
+                        if (timerEl) timerEl.innerText = formatted;
+                        if (roomCountdownEl && currentAuctionId === a.id) {
+                            roomCountdownEl.innerText = formatted;
+                        }
+                    }
+                });
+            }, 1000);
+        }
+
+        // Chọn một phiên đấu giá để vào phòng
+        async function selectAuction(id) {
+            if (currentAuctionId && hubConnection && hubConnection.state === signalR.HubConnectionState.Connected) {
+                try { await hubConnection.invoke("LeaveAuction", currentAuctionId); } catch(e){}
+            }
+
+            currentAuctionId = id;
+            renderAuctions();
+
+            const auction = auctions.find(a => a.id === id);
+            if (auction) {
+                renderActiveRoom(auction);
+            }
+
+            if (hubConnection && hubConnection.state === signalR.HubConnectionState.Connected) {
+                try {
+                    await hubConnection.invoke("JoinAuction", id);
+                    console.log("[SignalR] Joined room:", id);
+                } catch(e){}
+            }
+
+            loadBids(id);
+            refreshAuditLogs();
+        }
+
+        // Hiển thị nội dung chi tiết trong "Phòng Đấu Giá Trực Tiếp"
+        function renderActiveRoom(a) {
+            document.getElementById("active-room-badge").innerText = a.id;
+            document.getElementById("active-room-badge").className = "px-2 py-0.5 rounded text-xs bg-amber-900/60 text-amber-300 border border-amber-700 font-mono";
+
+            const container = document.getElementById("room-content");
+            const minNextBid = (a.highestBidder ? (a.currentPrice + a.stepPrice) : a.startingPrice);
+
+            container.innerHTML = `
+                <div class="space-y-4 text-left">
+                    <!-- Tiêu đề & Trạng thái -->
+                    <div>
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-xs text-amber-400 font-semibold uppercase tracking-wider">
+                                <i class="fa-solid fa-cube"></i> Chi tiết phiên đang theo dõi
+                            </span>
+                            ${a.status === 'Active' ? `
+                                <span class="px-2 py-0.5 rounded-full text-[11px] font-mono bg-amber-950/80 text-amber-300 border border-amber-700 flex items-center gap-1">
+                                    <i class="fa-regular fa-clock"></i> Còn lại: <strong id="room-countdown-timer">--:--</strong>
+                                </span>
+                            ` : ''}
+                        </div>
+                        <h2 class="text-xl font-bold text-white mt-1">${escapeHtml(a.itemName)}</h2>
+                        <p class="text-xs text-slate-400 mt-1">${escapeHtml(a.description || 'Không có mô tả chi tiết')}</p>
+                    </div>
+
+                    <!-- Thông tin thời gian chi tiết -->
+                    <div class="p-2.5 rounded-xl bg-slate-900/80 border border-slate-700 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div>
+                            <span class="text-slate-500 block text-[10px]">Thời gian bắt đầu:</span>
+                            <span class="text-slate-300 font-mono">${formatDateTime(a.startTime)}</span>
+                        </div>
+                        <div>
+                            <span class="text-slate-500 block text-[10px]">Thời gian kết thúc:</span>
+                            <span class="text-amber-400 font-mono font-medium">${formatDateTime(a.endTime)}</span>
+                        </div>
+                    </div>
+
+                    <!-- Khung hiển thị mức giá cao nhất hiện tại -->
+                    <div id="room-price-box" class="p-4 rounded-xl bg-slate-900/90 border border-slate-700 text-center transition">
+                        <span class="text-xs text-slate-400 block mb-1">MỨC GIÁ CAO NHẤT HIỆN TẠI</span>
+                        <div id="room-price" class="text-3xl font-black text-emerald-400 font-mono tracking-tight">${formatMoney(a.currentPrice)}</div>
+                        <div class="text-xs text-slate-300 mt-2 flex items-center justify-center gap-1.5">
+                            <span class="text-slate-400">Người giữ giá:</span>
+                            <span id="room-bidder" class="text-amber-300 font-bold">${escapeHtml(a.highestBidder || 'Chưa có ai đặt giá')}</span>
+                        </div>
+                    </div>
+
+                    <!-- TRƯỜNG HỢP 1: NẾU PHIÊN ĐÃ KẾT THÚC (ENDED) -->
+                    ${a.status === 'Ended' ? `
+                        <div class="p-4 bg-gradient-to-r from-purple-950/80 to-slate-900 border-2 border-purple-500/80 rounded-2xl text-center space-y-2 shadow-lg">
+                            <div class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-purple-900/80 text-amber-400 text-lg border border-purple-600 mb-1">
+                                <i class="fa-solid fa-trophy"></i>
+                            </div>
+                            <h4 class="text-base font-extrabold text-white">PHIÊN ĐẤU GIÁ ĐÃ KẾT THÚC</h4>
+                            <div class="text-sm text-purple-200">
+                                ${a.winnerName ? `
+                                    Người chiến thắng: <span class="font-bold text-amber-300 text-base">${escapeHtml(a.winnerName)}</span>
+                                    <br>với mức giá chốt: <span class="font-bold text-emerald-400 text-base font-mono">${formatMoney(a.winningBid || a.currentPrice)}</span>
+                                ` : `
+                                    <span class="text-slate-400">Không có người tham gia trả giá cho phiên này.</span>
+                                `}
+                            </div>
+                        </div>
+                    ` : ''}
+
+                    <!-- TRƯỜNG HỢP 2: NẾU PHIÊN ĐANG DIỄN RA (ACTIVE) -> FORM ĐẶT GIÁ -->
+                    ${a.status === 'Active' ? `
+                    <form onsubmit="handlePlaceBid(event)" class="space-y-3.5 bg-slate-900/60 p-4 rounded-xl border border-slate-700/80">
+                        <div class="text-xs font-semibold text-slate-300 flex items-center justify-between">
+                            <span class="flex items-center gap-1.5"><i class="fa-solid fa-gavel text-amber-400"></i> ĐẶT GIÁ MỚI</span>
+                            <span class="text-emerald-400 font-mono text-[11px]">Mức tối thiểu: ${formatMoney(minNextBid)}</span>
+                        </div>
+
+                        <!-- Tên người trả giá + Nút chọn nhanh -->
+                        <div>
+                            <div class="flex items-center justify-between mb-1">
+                                <label class="text-slate-400 text-xs font-medium">Tên người trả giá *</label>
+                                <span class="text-[10px] text-slate-500">Chọn nhanh:</span>
+                            </div>
+                            <input type="text" id="bidder-name" required placeholder="Nhập tên người trả giá (ví dụ: Nguyen Van A)"
+                                class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-white text-xs focus:outline-none focus:border-amber-500">
+                            
+                            <!-- Các nút chọn nhanh tên người dùng -->
+                            <div class="flex gap-1.5 mt-1.5">
+                                <button type="button" onclick="setQuickBidder('Nguyen Van A')" class="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg text-[11px] text-slate-300 transition">
+                                    Nguyen Van A
+                                </button>
+                                <button type="button" onclick="setQuickBidder('Tran Thi B')" class="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg text-[11px] text-slate-300 transition">
+                                    Tran Thi B
+                                </button>
+                                <button type="button" onclick="setQuickBidder('Le Van C')" class="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg text-[11px] text-slate-300 transition">
+                                    Le Van C
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Mức giá mới + Nút cộng nhanh -->
+                        <div>
+                            <label class="block text-slate-400 text-xs font-medium mb-1">Mức giá đặt (VNĐ) *</label>
+                            <input type="number" id="bid-amount" required value="${minNextBid}" step="${a.stepPrice}"
+                                class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-white text-sm font-bold font-mono text-emerald-400 focus:outline-none focus:border-amber-500">
+                            
+                            <!-- Nút cộng nhanh: +1 bước giá, +2 bước giá, +5 bước giá -->
+                            <div class="grid grid-cols-4 gap-1.5 mt-1.5">
+                                <button type="button" onclick="addBidIncrement(${a.stepPrice})" class="py-1 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg text-[11px] text-slate-300 transition" title="Cộng thêm 1 bước giá">
+                                    +1 bước giá
+                                </button>
+                                <button type="button" onclick="addBidIncrement(${a.stepPrice * 2})" class="py-1 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg text-[11px] text-slate-300 transition" title="Cộng thêm 2 bước giá">
+                                    +2 bước giá
+                                </button>
+                                <button type="button" onclick="addBidIncrement(${a.stepPrice * 5})" class="py-1 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg text-[11px] text-slate-300 transition" title="Cộng thêm 5 bước giá">
+                                    +5 bước giá
+                                </button>
+                                <button type="button" onclick="setInvalidBid()" class="py-1 bg-rose-950/40 hover:bg-rose-900/60 border border-rose-800 rounded-lg text-[11px] text-rose-300 transition" title="Đặt giá vi phạm để kiểm tra gRPC">
+                                    Test Lỗi gRPC
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Feedback message -->
+                        <div id="bid-feedback" class="hidden p-2.5 rounded-lg text-xs"></div>
+
+                        <!-- Action buttons: Đặt giá ngay & Kết thúc phiên ngay -->
+                        <div class="pt-2 flex gap-2">
+                            <button type="submit" id="btn-submit-bid" class="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs shadow-md transition flex items-center justify-center gap-1.5">
+                                <i class="fa-solid fa-paper-plane"></i> Đặt Giá Ngay
+                            </button>
+                            <button type="button" onclick="handleEndAuction()" class="py-2.5 px-3.5 rounded-xl bg-gradient-to-r from-red-600 to-orange-600 hover:from-red-500 hover:to-orange-500 text-white text-xs font-bold shadow-md transition flex items-center gap-1.5" title="Kết thúc phiên đấu giá ngay lập tức">
+                                <i class="fa-solid fa-flag-checkered"></i> Kết Thúc Phiên Ngay
+                            </button>
+                        </div>
+                    </form>
+                    ` : ''}
+
+                    <!-- Danh sách lịch sử lượt trả giá của phiên -->
+                    <div>
+                        <div class="flex items-center justify-between mb-2">
+                            <h4 class="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
+                                <i class="fa-solid fa-clock-rotate-left text-amber-400"></i> Lịch Sử Lượt Trả Giá (Live Bid History)
+                            </h4>
+                            <span id="bids-count-tag" class="text-[10px] text-slate-400"></span>
+                        </div>
+                        <div id="room-bids-list" class="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                            <div class="text-slate-500 text-xs text-center py-3">Đang tải lịch sử trả giá...</div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        // Chọn nhanh tên người đấu giá
+        function setQuickBidder(name) {
+            const input = document.getElementById("bidder-name");
+            if (input) {
+                input.value = name;
+                input.focus();
+            }
+        }
+
+        // Tăng thêm bước giá
+        function addBidIncrement(amount) {
+            const input = document.getElementById("bid-amount");
+            if (input) {
+                const current = parseFloat(input.value) || 0;
+                input.value = current + amount;
+            }
+        }
+
+        // Đặt mức giá vi phạm để test gRPC
+        function setInvalidBid() {
+            const input = document.getElementById("bid-amount");
+            if (input) {
+                input.value = 1000; // Giá thấp vi phạm
+            }
+        }
+
+        // Hiệu ứng Visual Pipeline Highlight tuần tự 4 bước
+        async function triggerPipelineAnimation(isSuccess, errorMessage) {
+            const step1 = document.getElementById("flow-step-1");
+            const step2 = document.getElementById("flow-step-2");
+            const step3 = document.getElementById("flow-step-3");
+            const step4 = document.getElementById("flow-step-4");
+
+            // Reset all
+            [step1, step2, step3, step4].forEach(s => {
+                if (s) s.className = "p-3 bg-slate-900/70 rounded-xl border border-slate-700 transition duration-300";
+            });
+
+            // Bước 1: Bidder Clients (Gửi request)
+            if (step1) step1.className = "p-3 rounded-xl border transition duration-300 pipeline-glow-step1";
+            await new Promise(r => setTimeout(r, 180));
+
+            // Bước 2: Auction API (Tiếp nhận)
+            if (step2) step2.className = "p-3 rounded-xl border transition duration-300 pipeline-glow-step2";
+            await new Promise(r => setTimeout(r, 220));
+
+            // Bước 3: gRPC Validation Service
+            if (isSuccess) {
+                // Hợp lệ -> Sáng xanh
+                if (step3) step3.className = "p-3 rounded-xl border transition duration-300 pipeline-glow-success";
+                await new Promise(r => setTimeout(r, 200));
+
+                // Bước 4: RabbitMQ & Audit Worker -> Sáng cam/vàng
+                if (step4) step4.className = "p-3 rounded-xl border transition duration-300 pipeline-glow-step4";
+            } else {
+                // Vi phạm -> Sáng đỏ và dừng lại
+                if (step3) step3.className = "p-3 rounded-xl border transition duration-300 pipeline-glow-fail";
+                // Bước 4 giữ nguyên không sáng vì request bị gRPC chặn
+            }
+
+            // Tự động hồi phục sau 2.5 giây
+            setTimeout(() => {
+                [step1, step2, step3, step4].forEach(s => {
+                    if (s) s.className = "p-3 bg-slate-900/70 rounded-xl border border-slate-700 transition duration-300";
+                });
+            }, 2500);
+        }
+
+        // Xử lý gửi giá mới
+        async function handlePlaceBid(event) {
+            event.preventDefault();
+            const bidderName = document.getElementById("bidder-name").value.trim();
+            const amount = parseFloat(document.getElementById("bid-amount").value);
+            const feedback = document.getElementById("bid-feedback");
+            const submitBtn = document.getElementById("btn-submit-bid");
+
+            if (!bidderName || isNaN(amount) || amount <= 0) return;
+
+            submitBtn.disabled = true;
+            feedback.className = "p-2.5 rounded-lg text-xs bg-slate-700 text-slate-300 block";
+            feedback.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> Đang gọi REST API -> gRPC Validation Service...';
+
+            try {
+                const res = await fetch(`${API_BASE}/auctions/${currentAuctionId}/bids`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json; charset=utf-8' },
+                    body: JSON.stringify({ bidderName, amount })
+                });
+
+                const data = await res.json();
+
+                if (res.ok && data.success) {
+                    // Trigger Pipeline animation SUCCESS
+                    triggerPipelineAnimation(true);
+
+                    feedback.className = "p-2.5 rounded-lg text-xs bg-emerald-950/90 text-emerald-300 border border-emerald-700 block";
+                    feedback.innerHTML = `<i class="fa-solid fa-circle-check"></i> ${escapeHtml(data.message)} (Giá mới: ${formatMoney(amount)})`;
+
+                    // Tải lại bids và sau 500ms tải lại audit log để AuditWorker ghi xong
+                    loadBids(currentAuctionId);
+                    loadAuctions();
+                    setTimeout(() => refreshAuditLogs(), 500);
+                } else {
+                    // Trigger Pipeline animation FAIL (gRPC Rejected)
+                    triggerPipelineAnimation(false, data.message);
+
+                    feedback.className = "p-2.5 rounded-lg text-xs bg-rose-950/90 text-rose-300 border border-rose-700 block";
+                    feedback.innerHTML = `
+                        <div class="font-bold mb-0.5 flex items-center gap-1.5"><i class="fa-solid fa-circle-xmark"></i> gRPC Validation Từ Chối:</div>
+                        <div>${escapeHtml(data.message || 'Mức giá không hợp lệ')}</div>
+                        ${data.errorCode ? `<div class="text-[10px] text-rose-400 font-mono mt-0.5">Mã lỗi: ${data.errorCode}</div>` : ''}
+                    `;
+                }
+            } catch (err) {
+                triggerPipelineAnimation(false, err.message);
+                feedback.className = "p-2.5 rounded-lg text-xs bg-rose-950/90 text-rose-300 border border-rose-700 block";
+                feedback.innerHTML = `<i class="fa-solid fa-triangle-exclamation"></i> Lỗi kết nối: ${err.message}`;
+            } finally {
+                submitBtn.disabled = false;
+            }
+        }
+
+        // Xử lý kết thúc phiên chủ động
+        async function handleEndAuction() {
+            if (!currentAuctionId) return;
+            if (!confirm("Bạn có chắc chắn muốn kết thúc phiên đấu giá này ngay bây giờ?")) return;
+
+            try {
+                const res = await fetch(`${API_BASE}/auctions/${currentAuctionId}/end`, {
+                    method: 'POST'
+                });
+                const data = await res.json();
+
+                alert(`Kết thúc phiên thành công!\nNgười chiến thắng: ${data.winner || data.currentWinner || 'Không có'}\nMức giá chốt: ${formatMoney(data.winningBid || data.currentPrice)}`);
+
+                loadAuctions();
+                loadBids(currentAuctionId);
+
+                // Chờ 500ms để Audit Worker tiêu thụ message AuctionEnded từ RabbitMQ
+                setTimeout(() => refreshAuditLogs(), 500);
+            } catch (err) {
+                alert("Lỗi khi kết thúc phiên: " + err.message);
+            }
+        }
+
+        // Tải lịch sử trả giá của phiên
+        async function loadBids(auctionId) {
+            try {
+                const res = await fetch(`${API_BASE}/auctions/${auctionId}/bids`);
+                const bids = await res.json();
+                const list = document.getElementById("room-bids-list");
+                const countTag = document.getElementById("bids-count-tag");
+                if (!list) return;
+
+                if (countTag) countTag.innerText = `${bids ? bids.length : 0} lượt đặt`;
+
+                if (!bids || bids.length === 0) {
+                    list.innerHTML = '<div class="text-slate-500 text-xs text-center py-3">Chưa có lượt đặt giá nào. Hãy là người đầu tiên!</div>';
+                    return;
+                }
+
+                list.innerHTML = bids.map((b, idx) => `
+                    <div class="p-2.5 rounded-xl bg-slate-900/80 border border-slate-700/80 flex items-center justify-between text-xs ${idx === 0 ? 'border-l-4 border-l-emerald-500 bg-emerald-950/20' : ''}">
+                        <div>
+                            <span class="font-bold text-slate-200">${escapeHtml(b.bidderName)}</span>
+                            <span class="text-[10px] text-slate-400 block font-mono">${formatDateTime(b.bidTime)}</span>
+                        </div>
+                        <div class="text-right">
+                            <span class="font-bold text-emerald-400 font-mono text-sm">${formatMoney(b.amount)}</span>
+                            ${idx === 0 ? '<span class="text-[10px] text-amber-400 block font-medium">Cao nhất</span>' : ''}
+                        </div>
+                    </div>
+                `).join('');
+            } catch (err) {
+                console.error("Error loading bids:", err);
+            }
+        }
+
+        // Tải danh sách Audit Logs từ endpoint GET /audit-logs
+        async function loadAuditLogs(filterAuctionId) {
+            try {
+                const url = filterAuctionId
+                    ? `${API_BASE}/audit-logs?auctionId=${encodeURIComponent(filterAuctionId)}&limit=50`
+                    : `${API_BASE}/audit-logs?limit=50`;
+
+                const res = await fetch(url);
+                const logs = await res.json();
+                renderAuditLogs(logs);
+            } catch (err) {
+                console.error("Error loading audit logs:", err);
+            }
+        }
+
+        // Hiển thị danh sách Audit Logs kèm Badge màu sắc
+        function renderAuditLogs(logs) {
+            const container = document.getElementById("audit-logs-container");
+            if (!container) return;
+
+            if (!logs || logs.length === 0) {
+                container.innerHTML = '<div class="text-slate-500 text-center py-4">Chưa có bản ghi kiểm toán nào.</div>';
+                return;
+            }
+
+            container.innerHTML = logs.map(l => {
+                let badgeClass = "text-slate-300 bg-slate-800 border-slate-600";
+                let icon = "fa-circle-info";
+
+                if (l.eventType === 'BidAccepted') {
+                    // Màu xanh lá
+                    badgeClass = "text-emerald-300 bg-emerald-950/80 border-emerald-600";
+                    icon = "fa-gavel";
+                } else if (l.eventType === 'AuctionEnded') {
+                    // Màu tím / vàng
+                    badgeClass = "text-purple-300 bg-purple-950/80 border-purple-600";
+                    icon = "fa-trophy";
+                } else if (l.eventType === 'AuctionCreated') {
+                    // Màu xanh dương
+                    badgeClass = "text-blue-300 bg-blue-950/80 border-blue-600";
+                    icon = "fa-plus";
+                }
+
+                return `
+                <div class="p-2.5 bg-slate-900/90 rounded-xl border border-slate-700/80 space-y-1 hover:border-slate-600 transition">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${badgeClass} flex items-center gap-1 font-mono">
+                            <i class="fa-solid ${icon}"></i> ${l.eventType}
+                        </span>
+                        <span class="text-[10px] text-slate-400 font-mono">${formatDateTime(l.timestamp)}</span>
+                    </div>
+                    <div class="text-xs text-slate-300 break-words">${escapeHtml(l.details)}</div>
+                    <div class="text-[10px] text-slate-500 font-mono">Mã phiên: ${escapeHtml(l.auctionId)}</div>
+                </div>
+                `;
+            }).join('');
+        }
+
+        function handleAuditFilterChange() {
+            refreshAuditLogs();
+        }
+
+        function refreshAuditLogs() {
+            const filter = document.getElementById("audit-filter-select")?.value;
+            if (filter === 'current' && currentAuctionId) {
+                loadAuditLogs(currentAuctionId);
+            } else {
+                loadAuditLogs(null);
+            }
+        }
+
+        // Xử lý sự kiện SignalR BidAccepted
+        function onBidAcceptedEvent(e) {
+            // Cập nhật card trong danh sách
+            const priceEl = document.getElementById(`card-price-${e.auctionId}`);
+            const bidderEl = document.getElementById(`card-bidder-${e.auctionId}`);
+            const cardEl = document.getElementById(`auc-card-${e.auctionId}`);
+
+            if (priceEl) priceEl.innerText = formatMoney(e.newCurrentPrice);
+            if (bidderEl) bidderEl.innerText = e.bidderName;
+            if (cardEl) {
+                cardEl.classList.add("flash-bid");
+                setTimeout(() => cardEl.classList.remove("flash-bid"), 1500);
+            }
+
+            // Cập nhật nếu đang trong phòng của phiên đó
+            if (currentAuctionId === e.auctionId) {
+                const roomPrice = document.getElementById("room-price");
+                const roomBidder = document.getElementById("room-bidder");
+                const priceBox = document.getElementById("room-price-box");
+
+                if (roomPrice) roomPrice.innerText = formatMoney(e.newCurrentPrice);
+                if (roomBidder) roomBidder.innerText = e.bidderName;
+                if (priceBox) {
+                    priceBox.classList.add("flash-bid");
+                    setTimeout(() => priceBox.classList.remove("flash-bid"), 1500);
+                }
+
+                // Cập nhật ô nhập mức giá tiếp theo
+                const bidInput = document.getElementById("bid-amount");
+                const auction = auctions.find(a => a.id === e.auctionId);
+                const step = auction ? auction.stepPrice : 500000;
+                if (bidInput) bidInput.value = e.newCurrentPrice + step;
+
+                loadBids(e.auctionId);
+            }
+
+            // Chờ 500ms để Audit Worker ghi vào DB rồi làm mới Audit Log
+            setTimeout(() => refreshAuditLogs(), 500);
+        }
+
+        // Xử lý sự kiện SignalR AuctionEnded
+        function onAuctionEndedEvent(e) {
+            loadAuctions();
+            if (currentAuctionId === e.auctionId) {
+                loadBids(e.auctionId);
+            }
+            setTimeout(() => refreshAuditLogs(), 500);
+        }
+
+        // Modal tạo phiên
+        function openCreateModal() {
+            document.getElementById("create-modal").classList.remove("hidden");
+        }
+
+        function closeCreateModal() {
+            document.getElementById("create-modal").classList.add("hidden");
+        }
+
+        async function handleCreateAuction(event) {
+            event.preventDefault();
+            const itemName = document.getElementById("create-item-name").value.trim();
+            const description = document.getElementById("create-desc").value.trim();
+            const startingPrice = parseFloat(document.getElementById("create-start-price").value);
+            const stepPrice = parseFloat(document.getElementById("create-step-price").value);
+            const durationMinutes = parseInt(document.getElementById("create-duration").value);
+
+            const endTime = new Date(Date.now() + durationMinutes * 60 * 1000).toISOString();
+
+            try {
+                const res = await fetch(`${API_BASE}/auctions`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json; charset=utf-8' },
+                    body: JSON.stringify({
+                        itemName,
+                        description,
+                        startingPrice,
+                        stepPrice,
+                        endTime
+                    })
+                });
+
+                if (res.ok) {
+                    const created = await res.json();
+                    closeCreateModal();
+                    await loadAuctions();
+                    selectAuction(created.id);
+                    setTimeout(() => refreshAuditLogs(), 500);
+                } else {
+                    const err = await res.json();
+                    alert("Lỗi khi tạo phiên: " + (err.message || 'Vui lòng kiểm tra lại thông tin.'));
+                }
+            } catch (err) {
+                alert("Lỗi kết nối API: " + err.message);
+            }
+        }
+
+        function escapeHtml(text) {
+            if (!text) return '';
+            return text.replace(/[&<>"']/g, m => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'
+            })[m]);
+        }
+
+        // Khởi động
+        window.onload = () => {
+            loadAuctions();
+            loadAuditLogs();
+            initSignalR();
+            startCountdownTicker();
+        };
+    </script>
+</body>
+</html>
